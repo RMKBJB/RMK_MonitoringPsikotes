@@ -6,6 +6,7 @@
   <title>RMK - Monitoring Assessment Rekrutmen 2026-2027</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
@@ -69,7 +70,10 @@
         </div>
         <p class="text-xs text-blue-100/90 mt-0.5" id="lastUpdated">Menghubungkan ke Database...</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openCheckerModal()" class="ios-pill bg-sky-500/90 hover:bg-sky-400 active:scale-95 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 shadow-lg flex items-center gap-1.5 transition">
+          <span>📋</span> Cek Kandidat (Excel)
+        </button>
         <button onclick="exportFilteredCsv()" class="ios-pill bg-white/15 hover:bg-white/25 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 transition">
           Export CSV
         </button>
@@ -134,7 +138,7 @@
             <label for="filterDuplikat" class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Frekuensi</label>
             <select id="filterDuplikat" onchange="onFilterChange()" class="text-sm bg-white/90 border border-slate-200 rounded-2xl px-3 py-1.5 min-w-[165px]">
               <option value="">Semua Peserta</option>
-              <option value="repeat">Ikut &gt; 1x (Ikut Kembali)</option>
+              <option value="repeat">Ikut &gt; 1x (Ikut Tes Kembali)</option>
               <option value="unique">Hanya 1x (Pertama Kali)</option>
             </select>
           </div>
@@ -273,6 +277,7 @@
     </section>
   </main>
 
+  <!-- Modal Detail Peserta -->
   <div id="detailModal" class="fixed inset-0 z-50 hidden bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event)">
     <div class="ios-glass rounded-3xl max-w-2xl w-full overflow-hidden bg-white/95 max-h-[90vh] flex flex-col">
       <div class="ios-header text-white px-6 py-4 flex items-center justify-between shrink-0">
@@ -289,6 +294,95 @@
     </div>
   </div>
 
+  <!-- Modal Cek Kandidat Baru (Upload Excel) -->
+  <div id="checkerModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeCheckerOnBackdrop(event)">
+    <div class="ios-glass rounded-3xl max-w-5xl w-full overflow-hidden bg-white/95 max-h-[92vh] flex flex-col shadow-2xl">
+      <div class="ios-header text-white px-6 py-4 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="text-base font-bold flex items-center gap-2"><span>📋</span> Cek Kandidat Selanjutnya (Upload Excel)</h3>
+          <p class="text-xs text-blue-100/90 mt-0.5">Pencocokan instan berdasarkan <strong>Nama</strong> terhadap database live — 100% diproses di browser Anda</p>
+        </div>
+        <button onclick="closeCheckerModal()" class="text-white/80 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto flex-1">
+        <!-- Area Upload & Kontrol Kolom -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end bg-slate-50/90 border border-slate-200/80 rounded-2xl p-4">
+          <div class="lg:col-span-5">
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Upload File (.xlsx, .xls, .csv)</label>
+            <input type="file" id="checkerFileInput" accept=".xlsx,.xls,.csv" onchange="handleCheckerFile(event)"
+              class="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3.5 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-[#003366] file:text-white hover:file:bg-[#0f5291] bg-white border border-slate-200 rounded-xl cursor-pointer" />
+          </div>
+          <div class="lg:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Sheet Excel</label>
+            <select id="checkerSheetSelect" onchange="onCheckerSheetChange()" disabled
+              class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 disabled:opacity-50">
+              <option value="">- Pilih file dulu -</option>
+            </select>
+          </div>
+          <div class="lg:col-span-4">
+            <label class="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">Kolom Acuan Nama</label>
+            <select id="checkerColSelect" onchange="runCheckerMatching()" disabled
+              class="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 disabled:opacity-50">
+              <option value="">- Pilih file dulu -</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Ringkasan & Filter Hasil -->
+        <div id="checkerSummaryBar" class="hidden flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="ios-pill px-3 py-1 bg-slate-100 border border-slate-200 text-slate-700">Total Dicek: <strong id="chkStatTotal">0</strong></span>
+            <span class="ios-pill px-3 py-1 bg-amber-50 border border-amber-200 text-amber-800">Sudah Pernah: <strong id="chkStatExist">0</strong></span>
+            <span class="ios-pill px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800">Belum Pernah (Baru): <strong id="chkStatNew">0</strong></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="checkerStatusFilter" onchange="renderCheckerTable()" class="text-xs bg-white border border-slate-200 rounded-full px-3 py-1.5">
+              <option value="all">Tampilkan Semua</option>
+              <option value="exist">Hanya Sudah Pernah</option>
+              <option value="new">Hanya Belum Pernah (Baru)</option>
+            </select>
+            <button onclick="exportCheckerXlsx()" class="ios-pill px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm transition">
+              Export Hasil (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabel Hasil Pencocokan -->
+        <div class="border border-slate-200/80 rounded-2xl overflow-hidden bg-white">
+          <div class="overflow-x-auto max-h-[46vh]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-[#003366]/95 text-white sticky top-0 z-10">
+                <tr>
+                  <th class="px-3 py-2.5 text-center w-10">#</th>
+                  <th class="px-3 py-2.5">Nama di Excel</th>
+                  <th class="px-3 py-2.5">Status</th>
+                  <th class="px-3 py-2.5 text-center">Jml Ikut</th>
+                  <th class="px-3 py-2.5">Tgl Tes Terakhir</th>
+                  <th class="px-3 py-2.5">Kategori / Posisi Terakhir</th>
+                  <th class="px-3 py-2.5 text-right">IQ / % JobFit</th>
+                  <th class="px-3 py-2.5">Rekomendasi Terakhir</th>
+                </tr>
+              </thead>
+              <tbody id="checkerTableBody" class="divide-y divide-slate-200/70">
+                <tr>
+                  <td colspan="8" class="px-4 py-10 text-center text-slate-400">
+                    Upload file Excel (`.xlsx` / `.xls` / `.csv`) berisi daftar kandidat yang akan diteskan untuk mulai pengecekan.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex items-center justify-between shrink-0">
+        <span class="text-[11px] text-slate-500" id="checkerDbInfo">Database aktif: 0 baris</span>
+        <button onclick="closeCheckerModal()" class="ios-pill px-5 py-1.5 bg-[#003366] text-white text-xs font-semibold hover:bg-[#1e3a5f]">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxUvWfm0AIzqWSl8y4lVuISrN8XitZo9LWoX3geid-xDOOi52Gm5tldErPsJJSeMgQ3Jg/exec';
 
@@ -298,6 +392,11 @@
     let currentPage = 1, pageSize = 50, analyticsMinimized = false;
     let chartTanggalInstance = null, chartRekomendasiInstance = null, chartJKInstance = null;
     let chartJobFitInstance = null, chartScatterInstance = null, chartWilayahInstance = null;
+
+    // State untuk Checker Excel
+    let checkerWorkbook = null;
+    let checkerRawRows = [];
+    let checkerResults = [];
 
     Chart.register({
       id: 'chart3DShadowPlugin',
@@ -435,20 +534,199 @@
         allData = rows;
         computeDuplicateMap();
         statusEl.textContent = `Data live terhubung • Diperbarui: ${json.updatedAt || new Date().toLocaleString('id-ID')} (${allData.length} baris)`;
+        document.getElementById('checkerDbInfo').textContent = `Database aktif: ${allData.length} baris`;
         populateGlobalDropdowns();
         currentPage = 1;
         applyFilters();
+        if (checkerRawRows.length > 0) runCheckerMatching();
       } catch (err) {
         console.error(err);
         allData = [];
         filteredData = [];
         duplicateMap = {};
         statusEl.textContent = `Gagal memuat data live: ${err.message}`;
+        document.getElementById('checkerDbInfo').textContent = 'Database aktif: 0 baris (gagal memuat)';
         tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-600 font-medium">Gagal memuat data dari server Apps Script (${escapeHtml(err.message)}).</td></tr>`;
       } finally {
         btn.disabled = false;
         btn.classList.remove('opacity-60');
       }
+    }
+
+    // === FITUR CEK KANDIDAT BARU (UPLOAD EXCEL) ===
+    function openCheckerModal() {
+      document.getElementById('checkerDbInfo').textContent = `Database aktif: ${allData.length} baris (${Object.keys(duplicateMap).length} nama unik)`;
+      document.getElementById('checkerModal').classList.remove('hidden');
+    }
+
+    function closeCheckerModal() {
+      document.getElementById('checkerModal').classList.add('hidden');
+    }
+
+    function closeCheckerOnBackdrop(e) {
+      if (e.target.id === 'checkerModal') closeCheckerModal();
+    }
+
+    function handleCheckerFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (typeof XLSX === 'undefined') {
+        alert('Library Excel (SheetJS) belum termuat. Pastikan koneksi internet aktif lalu refresh halaman.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          checkerWorkbook = XLSX.read(data, { type: 'array' });
+          const sheetSelect = document.getElementById('checkerSheetSelect');
+          sheetSelect.innerHTML = '';
+          checkerWorkbook.SheetNames.forEach((name) => {
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            sheetSelect.appendChild(opt);
+          });
+          sheetSelect.disabled = checkerWorkbook.SheetNames.length === 0;
+          onCheckerSheetChange();
+        } catch (err) {
+          console.error(err);
+          alert('Gagal membaca file Excel: ' + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function onCheckerSheetChange() {
+      if (!checkerWorkbook) return;
+      const sheetName = document.getElementById('checkerSheetSelect').value;
+      const sheet = checkerWorkbook.Sheets[sheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      checkerRawRows = rows;
+
+      const colSelect = document.getElementById('checkerColSelect');
+      colSelect.innerHTML = '';
+      if (!rows.length) {
+        colSelect.innerHTML = '<option value="">- Sheet kosong -</option>';
+        colSelect.disabled = true;
+        checkerResults = [];
+        renderCheckerTable();
+        return;
+      }
+
+      const headers = Object.keys(rows[0]);
+      let detected = headers[0];
+      const preferred = headers.find((h) => /nama\s*lengkap|nama\s*peserta|nama\s*kandidat|^nama$|name/i.test(String(h).trim()));
+      if (preferred) detected = preferred;
+
+      headers.forEach((h) => {
+        const opt = document.createElement('option');
+        opt.value = h;
+        opt.textContent = h;
+        colSelect.appendChild(opt);
+      });
+      colSelect.value = detected;
+      colSelect.disabled = false;
+      runCheckerMatching();
+    }
+
+    function runCheckerMatching() {
+      const colName = document.getElementById('checkerColSelect').value;
+      if (!checkerRawRows.length || !colName) return;
+
+      checkerResults = checkerRawRows
+        .map((row) => String(row[colName] ?? '').trim())
+        .filter((nama) => nama.length > 0)
+        .map((nama) => {
+          const key = normalizeName(nama);
+          const matches = duplicateMap[key] ? [...duplicateMap[key]] : [];
+          matches.sort((a, b) => parseDateValue(b.tanggal) - parseDateValue(a.tanggal));
+          const latest = matches[0] || null;
+          return {
+            namaExcel: nama,
+            exists: matches.length > 0,
+            count: matches.length,
+            latestTanggal: latest ? (latest.tanggal || '-') : '-',
+            latestKategori: latest ? (latest.kategori || '-') : '-',
+            latestPosisi: latest ? (latest.posisi || latest.status_kepegawaian || '-') : '-',
+            latestIq: latest ? (latest.iq || '-') : '-',
+            latestJobfit: latest ? formatJobFit(latest.jobfit) : '-',
+            latestRekom: latest ? (latest.rekomendasi || '-') : '-',
+            allDates: matches.map((m) => m.tanggal || '-').join(', ')
+          };
+        });
+
+      const existCount = checkerResults.filter((r) => r.exists).length;
+      const newCount = checkerResults.length - existCount;
+      document.getElementById('chkStatTotal').textContent = checkerResults.length;
+      document.getElementById('chkStatExist').textContent = existCount;
+      document.getElementById('chkStatNew').textContent = newCount;
+      document.getElementById('checkerSummaryBar').classList.remove('hidden');
+      renderCheckerTable();
+    }
+
+    function renderCheckerTable() {
+      const tbody = document.getElementById('checkerTableBody');
+      const filter = document.getElementById('checkerStatusFilter').value;
+      const list = checkerResults.filter((r) => {
+        if (filter === 'exist') return r.exists;
+        if (filter === 'new') return !r.exists;
+        return true;
+      });
+
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Tidak ada data kandidat yang sesuai dengan filter.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map((r, i) => {
+        const statusBadge = r.exists
+          ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">Sudah Pernah</span>'
+          : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Baru / Belum</span>';
+
+        return `
+          <tr class="${r.exists ? 'bg-amber-50/30 hover:bg-amber-50/60' : 'hover:bg-slate-50'} transition">
+            <td class="px-3 py-2 text-center text-slate-400">${i + 1}</td>
+            <td class="px-3 py-2 font-semibold text-[#003366]">${escapeHtml(r.namaExcel)}</td>
+            <td class="px-3 py-2 whitespace-nowrap">${statusBadge}</td>
+            <td class="px-3 py-2 text-center font-bold ${r.exists ? 'text-amber-700' : 'text-slate-400'}">${r.count}x</td>
+            <td class="px-3 py-2 whitespace-nowrap font-medium text-slate-800">${escapeHtml(r.latestTanggal)}</td>
+            <td class="px-3 py-2 text-slate-600">${r.exists ? `${escapeHtml(r.latestKategori)} • ${escapeHtml(r.latestPosisi)}` : '-'}</td>
+            <td class="px-3 py-2 text-right whitespace-nowrap text-slate-700">${r.exists ? `IQ ${escapeHtml(r.latestIq)} / ${escapeHtml(r.latestJobfit)}` : '-'}</td>
+            <td class="px-3 py-2">${r.exists ? renderStatusBadge(r.latestRekom) : '-'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function exportCheckerXlsx() {
+      if (!checkerResults.length) return;
+      const filter = document.getElementById('checkerStatusFilter').value;
+      const list = checkerResults.filter((r) => {
+        if (filter === 'exist') return r.exists;
+        if (filter === 'new') return !r.exists;
+        return true;
+      });
+
+      const exportRows = list.map((r, i) => ({
+        'No': i + 1,
+        'Nama di Excel': r.namaExcel,
+        'Status': r.exists ? 'Sudah Pernah' : 'Belum Pernah (Baru)',
+        'Jumlah Ikut': r.count,
+        'Tgl Tes Terakhir': r.latestTanggal,
+        'Kategori Terakhir': r.latestKategori,
+        'Posisi Terakhir': r.latestPosisi,
+        'IQ Terakhir': r.latestIq,
+        '% JobFit Terakhir': r.latestJobfit,
+        'Rekomendasi Terakhir': r.latestRekom,
+        'Semua Tanggal Tercatat': r.allDates || '-'
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(exportRows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Hasil Cek Kandidat');
+      XLSX.writeFile(wb, `hasil_cek_kandidat_${new Date().toISOString().slice(0, 10)}.xlsx`);
     }
 
     function populateGlobalDropdowns() {
