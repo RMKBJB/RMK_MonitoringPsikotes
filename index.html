@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Dashboard Hasil Asesmen bjb 2026 • iOS Live</title>
+  <title>RMK - Monitoring Assessment Rekrutmen 2026-2027</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -65,9 +65,9 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
-          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Dashboard Hasil Asesmen bjb 2026</h1>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">RMK - Monitoring Assessment Rekrutmen 2026-2027</h1>
         </div>
-        <p class="text-xs text-blue-100/90 mt-0.5" id="lastUpdated">Menghubungkan ke Google Apps Script...</p>
+        <p class="text-xs text-blue-100/90 mt-0.5" id="lastUpdated">Menghubungkan ke Database...</p>
       </div>
       <div class="flex items-center gap-2">
         <button onclick="exportFilteredCsv()" class="ios-pill bg-white/15 hover:bg-white/25 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 transition">
@@ -379,7 +379,7 @@
       const tbody = document.getElementById('tableBody');
       btn.disabled = true;
       btn.classList.add('opacity-60');
-      statusEl.textContent = 'Menarik data live dari Google Apps Script...';
+      statusEl.textContent = 'Menarik data live dari Database...';
 
       try {
         let json;
