@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Hasil Asesmen bjb 2026 • iOS Live</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ios-bg: #f2f4f8;
+      --ios-card: rgba(255, 255, 255, 0.78);
+      --ios-border: rgba(255, 255, 255, 0.9);
+      --bjb-navy: #003366;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'SF Pro Display', sans-serif;
+      background:
+        radial-gradient(circle at 12% 8%, rgba(0, 122, 255, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 12%, rgba(52, 199, 89, 0.12), transparent 34%),
+        radial-gradient(circle at 50% 100%, rgba(255, 190, 11, 0.12), transparent 42%),
+        var(--ios-bg);
+      color: #0f172a;
+    }
+    .ios-glass {
+      background: var(--ios-card);
+      backdrop-filter: blur(20px) saturate(165%);
+      -webkit-backdrop-filter: blur(20px) saturate(165%);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.12), inset 0 1px 0 var(--ios-border);
+    }
+    .ios-header {
+      background: linear-gradient(135deg, rgba(0, 51, 102, 0.92), rgba(15, 82, 145, 0.88));
+      backdrop-filter: blur(22px) saturate(170%);
+      -webkit-backdrop-filter: blur(22px) saturate(170%);
+      box-shadow: 0 12px 32px -10px rgba(0, 51, 102, 0.35);
+    }
+    .ios-pill { border-radius: 9999px; transition: all 0.2s ease; }
+    .chart-3d-wrap {
+      position: relative;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(241,245,249,0.72) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 14px 26px -16px rgba(0, 51, 102, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    .chart-3d-wrap canvas { filter: drop-shadow(0 10px 12px rgba(15, 23, 42, 0.14)); }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { background-color: rgba(255, 255, 255, 0.12); }
+    .sort-icon::after { content: ' ⇅'; opacity: 0.55; font-size: 0.7rem; }
+    .sort-asc::after { content: ' ▲'; opacity: 1; font-size: 0.7rem; }
+    .sort-desc::after { content: ' ▼'; opacity: 1; font-size: 0.7rem; }
+    .col-filter {
+      width: 100%; font-size: 11px; padding: 4px 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 9px;
+      background: rgba(255, 255, 255, 0.9); color: #0f172a; font-weight: 500;
+    }
+    mark.ios-hi { background: rgba(255, 214, 10, 0.45); color: #0f172a; padding: 0 2px; border-radius: 4px; }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+
+  <header class="ios-header text-white sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight">Dashboard Hasil Asesmen bjb 2026</h1>
+        </div>
+        <p class="text-xs text-blue-100/90 mt-0.5" id="lastUpdated">Menghubungkan ke Google Apps Script...</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="exportFilteredCsv()" class="ios-pill bg-white/15 hover:bg-white/25 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 transition">
+          Export CSV
+        </button>
+        <button onclick="loadDataLive()" id="btnRefresh" class="ios-pill bg-amber-400 hover:bg-amber-300 active:scale-95 text-[#003366] font-semibold text-xs px-4 py-2 shadow-lg flex items-center gap-1.5">
+          <span>↻</span> Refresh Live
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 pt-5 space-y-5">
+
+    <section class="ios-glass rounded-3xl p-4 space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Kategori / Tab</label>
+          <select id="filterKategori" onchange="onFilterChange()" class="w-full text-sm bg-white/85 border border-slate-200/80 rounded-2xl px-3 py-2">
+            <option value="">Semua Kategori</option>
+            <option value="Abdi bjb FL">Abdi bjb FL</option>
+            <option value="Abdi bjb Pemasar">Abdi bjb Pemasar</option>
+            <option value="Pegawai">Pegawai</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Wilayah</label>
+          <select id="filterWilayah" onchange="onFilterChange()" class="w-full text-sm bg-white/85 border border-slate-200/80 rounded-2xl px-3 py-2">
+            <option value="">Semua Wilayah</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Rekomendasi Akhir</label>
+          <select id="filterRekomendasi" onchange="onFilterChange()" class="w-full text-sm bg-white/85 border border-slate-200/80 rounded-2xl px-3 py-2">
+            <option value="">Semua Rekomendasi</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Rentang Nilai Cepat</label>
+          <select id="filterScoreRange" onchange="onFilterChange()" class="w-full text-sm bg-white/85 border border-slate-200/80 rounded-2xl px-3 py-2">
+            <option value="">Semua Skor</option>
+            <option value="jf_high">JobFit ≥ 94%</option>
+            <option value="jf_mid">JobFit 88–93%</option>
+            <option value="jf_low">JobFit ≤ 87%</option>
+            <option value="iq_above_avg">IQ di atas rata-rata</option>
+          </select>
+        </div>
+        <div>
+          <button onclick="resetAllFilters()" class="w-full text-xs font-semibold bg-slate-900/5 hover:bg-slate-900/10 text-slate-700 border border-slate-300/60 rounded-2xl px-3 py-2.5 transition">
+            Reset Filter
+          </button>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-200/70 flex flex-col md:flex-row md:items-center gap-3">
+        <div class="flex items-center gap-2 shrink-0">
+          <label for="filterBatchTanggal" class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Batch Tanggal</label>
+          <select id="filterBatchTanggal" onchange="onFilterChange()" class="text-sm bg-white/90 border border-slate-200 rounded-2xl px-3 py-1.5 min-w-[205px]">
+            <option value="">Semua Batch Tanggal</option>
+          </select>
+        </div>
+        <div id="batchInlineSummary" class="flex flex-wrap items-center gap-2 text-xs text-slate-600 md:ml-auto"></div>
+      </div>
+    </section>
+
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div class="ios-glass rounded-3xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Total Peserta</p>
+        <p class="text-2xl font-extrabold text-[#003366] mt-1" id="statTotal">0</p>
+      </div>
+      <div class="ios-glass rounded-3xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Rata-rata % JobFit</p>
+        <p class="text-2xl font-extrabold text-emerald-600 mt-1" id="statAvgJobFit">0,00%</p>
+      </div>
+      <div class="ios-glass rounded-3xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Rata-rata IQ</p>
+        <p class="text-2xl font-extrabold text-sky-600 mt-1" id="statAvgIQ">0</p>
+      </div>
+      <div class="ios-glass rounded-3xl p-4">
+        <p class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Jumlah Batch Tanggal</p>
+        <p class="text-2xl font-extrabold text-amber-500 mt-1" id="statBatchCount">0</p>
+      </div>
+    </section>
+
+    <section class="ios-glass rounded-3xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200/70 flex items-center justify-between bg-white/40">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">Panel Analitik & Grafik 3D Asesmen</h2>
+          <p class="text-[11px] text-slate-500">Perbandingan kategori, proyeksi penempatan, distribusi tanggal/rekomendasi/JK/JobFit, korelasi IQ, & wilayah</p>
+        </div>
+        <button onclick="toggleAnalyticsPanel()" id="btnToggleAnalytics" class="ios-pill text-xs font-semibold px-4 py-1.5 border border-slate-300/80 bg-white/85 hover:bg-white text-slate-700 transition">
+          Minimize
+        </button>
+      </div>
+
+      <div id="analyticsPanelBody" class="p-4 space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="rounded-2xl bg-white/65 border border-slate-200/70 p-4 lg:col-span-2">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">Perbandingan Antar-Kategori</h3>
+              <span class="text-[11px] text-slate-400">Success Rate & Avg JobFit</span>
+            </div>
+            <div id="categoryComparisonGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          </div>
+          <div class="rounded-2xl bg-white/65 border border-slate-200/70 p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-slate-800">Ringkasan Proyeksi Penempatan</h3>
+              <span class="text-[11px] text-slate-400">Top 6</span>
+            </div>
+            <div id="projectionSummaryList" class="space-y-1.5 text-xs"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div class="chart-3d-wrap p-3.5"><h3 class="text-xs font-bold text-slate-700 mb-2">Peserta per Tanggal Asesmen</h3><div class="h-56"><canvas id="chartTanggal"></canvas></div></div>
+          <div class="chart-3d-wrap p-3.5"><h3 class="text-xs font-bold text-slate-700 mb-2">Sebaran Rekomendasi Akhir</h3><div class="h-56"><canvas id="chartRekomendasi"></canvas></div></div>
+          <div class="chart-3d-wrap p-3.5"><h3 class="text-xs font-bold text-slate-700 mb-2">Perbandingan Jenis Kelamin</h3><div class="h-56"><canvas id="chartJK"></canvas></div></div>
+          <div class="chart-3d-wrap p-3.5"><h3 class="text-xs font-bold text-slate-700 mb-2">Distribusi % JobFit (Ambang Norma)</h3><div class="h-56"><canvas id="chartJobFit"></canvas></div></div>
+          <div class="chart-3d-wrap p-3.5 lg:col-span-2"><h3 class="text-xs font-bold text-slate-700 mb-2">Korelasi IQ vs % JobFit</h3><div class="h-56"><canvas id="chartScatter"></canvas></div></div>
+        </div>
+
+        <div class="rounded-2xl bg-white/65 border border-slate-200/70 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-slate-800">Distribusi & Success Rate Psikotest per Wilayah</h3>
+              <p class="text-[11px] text-slate-500">Success Rate = (Disarankan + Dipertimbangkan) ÷ Total Peserta Wilayah</p>
+            </div>
+            <div id="wilayahRateChips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="chart-3d-wrap p-3 h-72"><canvas id="chartWilayah"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ios-glass rounded-3xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-3 bg-white/40">
+        <div class="flex flex-wrap items-center gap-3">
+          <h2 class="text-sm font-bold text-slate-800">Daftar Peserta Asesmen</h2>
+          <input type="text" id="globalSearch" oninput="onFilterChange()" placeholder="Cari nama, posisi, wilayah, proyeksi..." class="text-xs bg-white/90 border border-slate-200 rounded-full px-3.5 py-1.5 w-64" />
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <label class="flex items-center gap-1.5">
+            <span>Tampil:</span>
+            <select id="pageSize" onchange="onPageSizeChange()" class="border border-slate-200 rounded-xl px-2 py-1 text-slate-700 bg-white/90">
+              <option value="25">25</option>
+              <option value="50" selected>50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+          <span>Menampilkan <strong id="displayCount">0</strong> dari <strong id="totalCount">0</strong> peserta</span>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead class="bg-[#003366]/95 text-white">
+            <tr>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="kategori" onclick="sortTable('kategori')">Kategori</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="nama" onclick="sortTable('nama')">Nama</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="posisi" onclick="sortTable('posisi')">Posisi / Status</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="wilayah" onclick="sortTable('wilayah')">Wilayah</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="tanggal" onclick="sortTable('tanggal')">Tgl Asesmen</th>
+              <th class="px-3 py-2.5 sortable sort-icon text-center" data-col="jk" onclick="sortTable('jk')">JK</th>
+              <th class="px-3 py-2.5 sortable sort-icon text-right" data-col="iq" onclick="sortTable('iq')">IQ</th>
+              <th class="px-3 py-2.5 sortable sort-icon text-right" data-col="jobfit" onclick="sortTable('jobfit')">% JobFit</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="rekomendasi" onclick="sortTable('rekomendasi')">Rekomendasi Akhir</th>
+              <th class="px-3 py-2.5 sortable sort-icon" data-col="hasil_panel" onclick="sortTable('hasil_panel')">Hasil Panel</th>
+            </tr>
+            <tr class="bg-slate-100/90 text-slate-700 border-b border-slate-200">
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="kategori" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Cari nama..." data-col="nama" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="posisi" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="wilayah" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Tanggal..." data-col="tanggal" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><select class="col-filter" data-col="jk" onchange="onFilterChange()"><option value="">All</option><option value="L">L</option><option value="P">P</option></select></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Cari IQ..." data-col="iq" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="jobfit" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="rekomendasi" oninput="onFilterChange()"></th>
+              <th class="px-2 py-1.5"><input type="text" class="col-filter" placeholder="Filter..." data-col="hasil_panel" oninput="onFilterChange()"></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-200/70 bg-white/80">
+            <tr><td colspan="10" class="px-4 py-8 text-center text-slate-400">Sedang memuat data live dari Google Apps Script...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200/70 bg-white/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span id="pageInfo" class="text-slate-500">Halaman 1 dari 1</span>
+        <div class="flex items-center gap-2">
+          <button onclick="prevPage()" id="btnPrev" class="ios-pill px-3.5 py-1.5 border border-slate-300 bg-white/90 hover:bg-white disabled:opacity-40 font-medium">← Sebelumnya</button>
+          <button onclick="nextPage()" id="btnNext" class="ios-pill px-3.5 py-1.5 border border-slate-300 bg-white/90 hover:bg-white disabled:opacity-40 font-medium">Berikutnya →</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="detailModal" class="fixed inset-0 z-50 hidden bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event)">
+    <div class="ios-glass rounded-3xl max-w-2xl w-full overflow-hidden bg-white/95">
+      <div class="ios-header text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 id="modalNama" class="text-base font-bold">Detail Peserta</h3>
+          <p id="modalSub" class="text-xs text-blue-100">-</p>
+        </div>
+        <button onclick="closeDetailModal()" class="text-white/80 hover:text-white text-lg font-bold px-2">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
+      <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex justify-end">
+        <button onclick="closeDetailModal()" class="ios-pill px-5 py-1.5 bg-[#003366] text-white text-xs font-semibold hover:bg-[#1e3a5f]">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxUvWfm0AIzqWSl8y4lVuISrN8XitZo9LWoX3geid-xDOOi52Gm5tldErPsJJSeMgQ3Jg/exec';
+
+    let allData = [], filteredData = [];
+    let sortState = { col: null, dir: 'asc' };
+    let currentPage = 1, pageSize = 50, analyticsMinimized = false;
+    let chartTanggalInstance = null, chartRekomendasiInstance = null, chartJKInstance = null;
+    let chartJobFitInstance = null, chartScatterInstance = null, chartWilayahInstance = null;
+
+    Chart.register({
+      id: 'chart3DShadowPlugin',
+      beforeDatasetsDraw(chart) {
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 7;
+      },
+      afterDatasetsDraw(chart) { chart.ctx.restore(); }
+    });
+
+    function makeGlossGradient(ctx, topColor, bottomColor) {
+      const g = ctx.createLinearGradient(0, 0, 0, 260);
+      g.addColorStop(0, topColor);
+      g.addColorStop(1, bottomColor);
+      return g;
+    }
+
+    function toggleAnalyticsPanel() {
+      analyticsMinimized = !analyticsMinimized;
+      document.getElementById('analyticsPanelBody').classList.toggle('hidden', analyticsMinimized);
+      document.getElementById('btnToggleAnalytics').textContent = analyticsMinimized ? 'Tampilkan Panel' : 'Minimize';
+    }
+
+    function parseDateValue(str) {
+      if (!str) return 0;
+      const s = String(str).trim();
+      const m1 = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m1) return new Date(Number(m1[3]), Number(m1[2]) - 1, Number(m1[1])).getTime();
+      const m2 = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})$/);
+      if (m2) return new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3])).getTime();
+      const p = Date.parse(s);
+      return isNaN(p) ? 0 : p;
+    }
+
+    function formatJobFit(val) {
+      if (val === undefined || val === null || val === '') return '-';
+      const num = Number(val);
+      return isNaN(num) ? String(val) : `${num.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+    }
+
+    function escapeHtml(str) {
+      const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      };
+      return String(str ?? '').replace(/[&<>"']/g, (m) => map[m]);
+    }
+
+    function highlightText(text, query) {
+      const raw = String(text ?? '-');
+      if (!query) return escapeHtml(raw);
+      return escapeHtml(raw).replace(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark class="ios-hi">$1</mark>');
+    }
+
+    function renderStatusBadge(val) {
+      const txt = String(val || '-'), low = txt.toLowerCase();
+      let cls = 'bg-slate-100 text-slate-700 border-slate-200';
+      if (low.includes('tidak')) cls = 'bg-rose-50 text-rose-700 border-rose-200';
+      else if (low.includes('dipertimbangkan')) cls = 'bg-amber-50 text-amber-800 border-amber-200';
+      else if (low.includes('disarankan') || low.includes('lulus') || low.includes('lolos')) cls = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      return `<span class="inline-block px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${cls}">${escapeHtml(txt)}</span>`;
+    }
+
+    function loadViaJsonp(timeoutMs = 12000) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__bjbJsonpCb_' + Date.now();
+        const script = document.createElement('script');
+        const timer = setTimeout(() => { cleanup(); reject(new Error('Timeout JSONP')); }, timeoutMs);
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+        window[cbName] = (payload) => { cleanup(); resolve(payload); };
+        script.onerror = () => { cleanup(); reject(new Error('Gagal memuat JSONP')); };
+        script.src = `${WEB_APP_URL}${WEB_APP_URL.includes('?') ? '&' : '?'}callback=${cbName}`;
+        document.body.appendChild(script);
+      });
+    }
+
+    async function loadDataLive() {
+      const statusEl = document.getElementById('lastUpdated');
+      const btn = document.getElementById('btnRefresh');
+      const tbody = document.getElementById('tableBody');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+      statusEl.textContent = 'Menarik data live dari Google Apps Script...';
+
+      try {
+        let json;
+        try {
+          const res = await fetch(WEB_APP_URL);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          json = await res.json();
+        } catch (fetchErr) {
+          json = await loadViaJsonp();
+        }
+
+        const rows = Array.isArray(json) ? json : (Array.isArray(json?.data) ? json.data : null);
+        if (!rows || (json?.status && json.status !== 'ok')) {
+          throw new Error(json?.message || 'Format respons tidak sesuai');
+        }
+
+        allData = rows;
+        statusEl.textContent = `Data live terhubung • Diperbarui: ${json.updatedAt || new Date().toLocaleString('id-ID')} (${allData.length} baris)`;
+        populateGlobalDropdowns();
+        currentPage = 1;
+        applyFilters();
+      } catch (err) {
+        console.error(err);
+        allData = [];
+        filteredData = [];
+        statusEl.textContent = `Gagal memuat data live: ${err.message}`;
+        tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-600 font-medium">Gagal memuat data dari server Apps Script (${escapeHtml(err.message)}).</td></tr>`;
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    function populateGlobalDropdowns() {
+      const batchEl = document.getElementById('filterBatchTanggal'), currentBatch = batchEl.value, dateCounts = {};
+      allData.forEach((d) => { const t = String(d.tanggal || '').trim(); if (t) dateCounts[t] = (dateCounts[t] || 0) + 1; });
+      const sortedDates = Object.keys(dateCounts).sort((a, b) => parseDateValue(b) - parseDateValue(a));
+      batchEl.innerHTML = '<option value="">Semua Batch Tanggal</option>';
+      sortedDates.forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t; opt.textContent = `${t} (${dateCounts[t]})`;
+        batchEl.appendChild(opt);
+      });
+      batchEl.value = currentBatch;
+
+      const fillSelect = (id, values, labelAll) => {
+        const el = document.getElementById(id), current = el.value;
+        el.innerHTML = `<option value="">${labelAll}</option>`;
+        [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), 'id')).forEach((v) => {
+          const opt = document.createElement('option'); opt.value = v; opt.textContent = v; el.appendChild(opt);
+        });
+        el.value = current;
+      };
+      fillSelect('filterWilayah', allData.map((d) => d.wilayah), 'Semua Wilayah');
+      fillSelect('filterRekomendasi', allData.map((d) => d.rekomendasi), 'Semua Rekomendasi');
+    }
+
+    function onFilterChange() { currentPage = 1; applyFilters(); }
+    function onPageSizeChange() { pageSize = Number(document.getElementById('pageSize').value) || 50; currentPage = 1; renderTable(); }
+
+    function applyFilters() {
+      const fKat = document.getElementById('filterKategori').value.toLowerCase();
+      const fTgl = document.getElementById('filterBatchTanggal').value.toLowerCase();
+      const fWil = document.getElementById('filterWilayah').value.toLowerCase();
+      const fRek = document.getElementById('filterRekomendasi').value.toLowerCase();
+      const fRange = document.getElementById('filterScoreRange').value;
+      const gSearch = document.getElementById('globalSearch').value.trim().toLowerCase();
+
+      const validIQAll = allData.filter((d) => Number(d.iq) > 0);
+      const avgIQAll = validIQAll.length ? validIQAll.reduce((s, d) => s + Number(d.iq), 0) / validIQAll.length : 0;
+
+      const colFilters = {};
+      document.querySelectorAll('.col-filter').forEach((el) => {
+        const val = el.value.trim().toLowerCase();
+        if (val) colFilters[el.dataset.col] = val;
+      });
+
+      filteredData = allData.filter((row) => {
+        if (fKat && String(row.kategori || '').toLowerCase() !== fKat) return false;
+        if (fTgl && String(row.tanggal || '').toLowerCase() !== fTgl) return false;
+        if (fWil && String(row.wilayah || '').toLowerCase() !== fWil) return false;
+        if (fRek && String(row.rekomendasi || '').toLowerCase() !== fRek) return false;
+        const jf = Number(row.jobfit) || 0, iq = Number(row.iq) || 0;
+        if (fRange === 'jf_high' && jf < 94) return false;
+        if (fRange === 'jf_mid' && (jf < 88 || jf >= 94)) return false;
+        if (fRange === 'jf_low' && (jf === 0 || jf > 87)) return false;
+        if (fRange === 'iq_above_avg' && iq <= avgIQAll) return false;
+        if (gSearch) {
+          const hay = [row.kategori, row.nama, row.posisi, row.wilayah, row.proyeksi, row.rekomendasi, row.hasil_panel].map((x) => String(x || '').toLowerCase()).join(' ');
+          if (!hay.includes(gSearch)) return false;
+        }
+        for (const [col, val] of Object.entries(colFilters)) {
+          const cellVal = col === 'jobfit' ? formatJobFit(row[col]).toLowerCase() : String(row[col] ?? '').toLowerCase();
+          if (col === 'jk' && cellVal !== val) return false;
+          else if (col !== 'jk' && !cellVal.includes(val)) return false;
+        }
+        return true;
+      });
+
+      if (sortState.col) sortData(sortState.col, sortState.dir);
+      renderBatchInlineSummary(); renderSummary(); renderCategoryComparison(); renderProjectionSummary(); renderCharts(); renderTable();
+    }
+
+    function renderBatchInlineSummary() {
+      const container = document.getElementById('batchInlineSummary');
+      const selectedTanggal = document.getElementById('filterBatchTanggal').value;
+      const subset = selectedTanggal ? allData.filter((d) => String(d.tanggal || '') === selectedTanggal) : allData;
+      let dis = 0, dip = 0, tdk = 0;
+      subset.forEach((d) => {
+        const r = String(d.rekomendasi || '').toLowerCase();
+        if (r.includes('tidak')) tdk++; else if (r.includes('dipertimbangkan')) dip++; else if (r.includes('disarankan')) dis++;
+      });
+      const label = selectedTanggal ? `Batch <strong>${escapeHtml(selectedTanggal)}</strong>` : 'Semua Batch';
+      container.innerHTML = `
+        <span class="ios-pill px-3 py-1 bg-slate-100 border border-slate-200">${label}: <strong class="text-[#003366]">${subset.length}</strong></span>
+        <span class="ios-pill px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800">Disarankan: <strong>${dis}</strong></span>
+        <span class="ios-pill px-3 py-1 bg-amber-50 border border-amber-200 text-amber-800">Dipertimbangkan: <strong>${dip}</strong></span>
+        <span class="ios-pill px-3 py-1 bg-rose-50 border border-rose-200 text-rose-800">Tidak Disarankan: <strong>${tdk}</strong></span>
+      `;
+    }
+
+    function renderCategoryComparison() {
+      const cats = ['Abdi bjb FL', 'Abdi bjb Pemasar', 'Pegawai'];
+      document.getElementById('categoryComparisonGrid').innerHTML = cats.map((cat) => {
+        const rows = filteredData.filter((d) => d.kategori === cat), total = rows.length;
+        const sukses = rows.filter((d) => { const r = String(d.rekomendasi || '').toLowerCase(); return !r.includes('tidak') && (r.includes('disarankan') || r.includes('dipertimbangkan')); }).length;
+        const rate = total ? ((sukses / total) * 100).toFixed(1) : '0.0';
+        const jfRows = rows.filter((d) => Number(d.jobfit) > 0);
+        const avgJf = jfRows.length ? (jfRows.reduce((s, d) => s + Number(d.jobfit), 0) / jfRows.length).toFixed(2) : '0.00';
+        return `<div class="rounded-2xl bg-white/85 border border-slate-200/80 p-3.5 shadow-sm"><p class="text-xs font-bold text-[#003366]">${escapeHtml(cat)}</p><div class="mt-2 flex items-baseline justify-between"><span class="text-xl font-extrabold text-slate-900">${total}</span><span class="text-xs font-semibold text-emerald-600">SR ${rate}%</span></div><p class="text-[11px] text-slate-500 mt-1">Avg JobFit: <strong class="text-slate-700">${avgJf.replace('.', ',')}%</strong></p></div>`;
+      }).join('');
+    }
+
+    function renderProjectionSummary() {
+      const counts = {};
+      filteredData.forEach((d) => {
+        const p = String(d.proyeksi ?? '').trim();
+        if (!p || p === '-' || p === '0') return;
+        counts[p] = (counts[p] || 0) + 1;
+      });
+      const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      document.getElementById('projectionSummaryList').innerHTML = top.length
+        ? top.map(([proj, cnt]) => `<div class="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/85 border border-slate-200/70"><span class="truncate text-slate-700 font-medium pr-2">${escapeHtml(proj)}</span><span class="shrink-0 px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold text-[11px]">${cnt}</span></div>`).join('')
+        : '<p class="text-slate-400">Belum ada data proyeksi penempatan valid.</p>';
+    }
+
+    function renderCharts() {
+      const dateCounts = {};
+      filteredData.forEach((d) => { const k = d.tanggal || 'Tanpa Tanggal'; dateCounts[k] = (dateCounts[k] || 0) + 1; });
+      const dateLabels = Object.keys(dateCounts).sort((a, b) => parseDateValue(a) - parseDateValue(b));
+      const ctxTgl = document.getElementById('chartTanggal').getContext('2d');
+      if (chartTanggalInstance) chartTanggalInstance.destroy();
+      chartTanggalInstance = new Chart(ctxTgl, { type: 'bar', data: { labels: dateLabels, datasets: [{ label: 'Peserta', data: dateLabels.map((k) => dateCounts[k]), backgroundColor: makeGlossGradient(ctxTgl, '#0ea5e9', '#003366'), borderRadius: 10 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+
+      const rekCounts = {};
+      filteredData.forEach((d) => { const k = d.rekomendasi || 'Belum Ada'; rekCounts[k] = (rekCounts[k] || 0) + 1; });
+      const rekLabels = Object.keys(rekCounts);
+      const ctxRek = document.getElementById('chartRekomendasi').getContext('2d');
+      if (chartRekomendasiInstance) chartRekomendasiInstance.destroy();
+      chartRekomendasiInstance = new Chart(ctxRek, { type: 'doughnut', data: { labels: rekLabels, datasets: [{ data: rekLabels.map((k) => rekCounts[k]), backgroundColor: ['#34c759', '#ff9f0a', '#ff3b30', '#007aff', '#af52de'], borderWidth: 2, borderColor: '#ffffff' }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom' } } } });
+
+      let laki = 0, perempuan = 0, lainnya = 0;
+      filteredData.forEach((d) => { const jk = String(d.jk || '').toUpperCase().trim(); if (jk === 'L') laki++; else if (jk === 'P') perempuan++; else lainnya++; });
+      const jkLabels = ['Laki-laki (L)', 'Perempuan (P)'], jkValues = [laki, perempuan], jkColors = ['#007aff', '#ff2d55'];
+      if (lainnya > 0) { jkLabels.push('Lainnya'); jkValues.push(lainnya); jkColors.push('#94a3b8'); }
+      const ctxJK = document.getElementById('chartJK').getContext('2d');
+      if (chartJKInstance) chartJKInstance.destroy();
+      chartJKInstance = new Chart(ctxJK, { type: 'doughnut', data: { labels: jkLabels, datasets: [{ data: jkValues, backgroundColor: jkColors, borderWidth: 2, borderColor: '#ffffff' }] }, options: { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom' } } } });
+
+      let jfLow = 0, jfMid = 0, jfHigh = 0;
+      filteredData.forEach((d) => { const v = Number(d.jobfit); if (!v || isNaN(v)) return; if (v <= 87) jfLow++; else if (v < 94) jfMid++; else jfHigh++; });
+      const ctxJF = document.getElementById('chartJobFit').getContext('2d');
+      if (chartJobFitInstance) chartJobFitInstance.destroy();
+      chartJobFitInstance = new Chart(ctxJF, { type: 'bar', data: { labels: ['≤ 87%', '88 – 93%', '≥ 94%'], datasets: [{ label: 'Peserta', data: [jfLow, jfMid, jfHigh], backgroundColor: ['#ff3b30', '#ff9f0a', '#34c759'], borderRadius: 10 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } } });
+
+      const scatterPts = filteredData.filter((d) => Number(d.iq) > 0 && Number(d.jobfit) > 0).map((d) => ({ x: Number(d.iq), y: Number(d.jobfit), label: d.nama }));
+      const ctxSc = document.getElementById('chartScatter').getContext('2d');
+      if (chartScatterInstance) chartScatterInstance.destroy();
+      chartScatterInstance = new Chart(ctxSc, { type: 'scatter', data: { datasets: [{ label: 'Peserta (IQ vs % JobFit)', data: scatterPts, backgroundColor: 'rgba(0, 122, 255, 0.72)', pointRadius: 5, pointHoverRadius: 7 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: (ctx) => `${ctx.raw.label || 'Peserta'}: IQ ${ctx.raw.x} • JobFit ${ctx.raw.y}%` } } }, scales: { x: { title: { display: true, text: 'Skor IQ' } }, y: { title: { display: true, text: '% JobFit' } } } } });
+
+      const wilMap = {};
+      filteredData.forEach((d) => {
+        const w = d.wilayah || 'Tidak Tercatat';
+        if (!wilMap[w]) wilMap[w] = { total: 0, dis: 0, dip: 0, tdk: 0 };
+        wilMap[w].total++;
+        const r = String(d.rekomendasi || '').toLowerCase();
+        if (r.includes('tidak')) wilMap[w].tdk++; else if (r.includes('dipertimbangkan')) wilMap[w].dip++; else if (r.includes('disarankan')) wilMap[w].dis++;
+      });
+      const wilLabels = Object.keys(wilMap).sort((a, b) => a.localeCompare(b, 'id'));
+      const successRates = wilLabels.map((w) => { const it = wilMap[w]; return it.total ? Number((((it.dis + it.dip) / it.total) * 100).toFixed(1)) : 0; });
+      document.getElementById('wilayahRateChips').innerHTML = wilLabels.map((w, i) => {
+        const rate = successRates[i];
+        const cls = rate >= 75 ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : rate >= 50 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-rose-50 text-rose-800 border-rose-200';
+        return `<span class="ios-pill px-2.5 py-0.5 border text-[11px] font-medium ${cls}">${escapeHtml(w)}: <strong>${rate.toLocaleString('id-ID')}%</strong></span>`;
+      }).join('');
+      const ctxWil = document.getElementById('chartWilayah').getContext('2d');
+      if (chartWilayahInstance) chartWilayahInstance.destroy();
+      chartWilayahInstance = new Chart(ctxWil, { type: 'bar', data: { labels: wilLabels, datasets: [{ type: 'bar', label: 'Disarankan', data: wilLabels.map((w) => wilMap[w].dis), backgroundColor: '#34c759', borderRadius: 6, yAxisID: 'y' }, { type: 'bar', label: 'Dipertimbangkan', data: wilLabels.map((w) => wilMap[w].dip), backgroundColor: '#ff9f0a', borderRadius: 6, yAxisID: 'y' }, { type: 'bar', label: 'Tidak Disarankan', data: wilLabels.map((w) => wilMap[w].tdk), backgroundColor: '#ff3b30', borderRadius: 6, yAxisID: 'y' }, { type: 'line', label: 'Success Rate (%)', data: successRates, borderColor: '#003366', backgroundColor: '#ffbe0b', borderWidth: 3, pointRadius: 5, tension: 0.3, yAxisID: 'yRate' }] }, options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: 'Jumlah Peserta' } }, yRate: { position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { callback: (v) => `${v}%` }, title: { display: true, text: 'Success Rate' } } } } });
+    }
+
+    function exportFilteredCsv() {
+      const cols = ['kategori', 'nama', 'posisi', 'wilayah', 'tanggal', 'jk', 'iq', 'jobfit', 'rekomendasi', 'hasil_panel', 'proyeksi'];
+      const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [cols.join(','), ...filteredData.map((r) => cols.map((c) => escCsv(r[c] ?? '')).join(','))];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `asesmen_bjb_2026_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function sortTable(col) {
+      sortState = { col, dir: sortState.col === col && sortState.dir === 'asc' ? 'desc' : 'asc' };
+      document.querySelectorAll('th.sortable').forEach((th) => { th.classList.remove('sort-asc', 'sort-desc'); th.classList.add('sort-icon'); if (th.dataset.col === col) { th.classList.remove('sort-icon'); th.classList.add(sortState.dir === 'asc' ? 'sort-asc' : 'sort-desc'); } });
+      sortData(col, sortState.dir); currentPage = 1; renderTable();
+    }
+
+    function sortData(col, dir) {
+      const mult = dir === 'asc' ? 1 : -1;
+      filteredData.sort((a, b) => {
+        if (col === 'tanggal') return (parseDateValue(a.tanggal) - parseDateValue(b.tanggal)) * mult;
+        const va = a[col], vb = b[col];
+        if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
+        return String(va ?? '').localeCompare(String(vb ?? ''), 'id') * mult;
+      });
+    }
+
+    function renderSummary() {
+      const n = filteredData.length;
+      document.getElementById('statTotal').textContent = n;
+      document.getElementById('totalCount').textContent = allData.length;
+      const validJF = filteredData.filter((d) => Number(d.jobfit) > 0);
+      const avgJF = validJF.length ? validJF.reduce((s, d) => s + Number(d.jobfit), 0) / validJF.length : 0;
+      document.getElementById('statAvgJobFit').textContent = `${avgJF.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+      const validIQ = filteredData.filter((d) => Number(d.iq) > 0);
+      document.getElementById('statAvgIQ').textContent = validIQ.length ? (validIQ.reduce((s, d) => s + Number(d.iq), 0) / validIQ.length).toFixed(1) : '0';
+      document.getElementById('statBatchCount').textContent = new Set(filteredData.map((d) => d.tanggal).filter(Boolean)).size;
+    }
+
+    function resetAllFilters() {
+      ['filterKategori', 'filterBatchTanggal', 'filterWilayah', 'filterRekomendasi', 'filterScoreRange', 'globalSearch'].forEach((id) => { document.getElementById(id).value = ''; });
+      document.querySelectorAll('.col-filter').forEach((el) => (el.value = ''));
+      currentPage = 1; applyFilters();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById('tableBody'), gSearch = document.getElementById('globalSearch').value.trim();
+      const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const startIdx = (currentPage - 1) * pageSize, pageItems = filteredData.slice(startIdx, startIdx + pageSize);
+      document.getElementById('displayCount').textContent = pageItems.length;
+      document.getElementById('pageInfo').textContent = `Halaman ${currentPage} dari ${totalPages}`;
+      document.getElementById('btnPrev').disabled = currentPage <= 1;
+      document.getElementById('btnNext').disabled = currentPage >= totalPages;
+      if (!pageItems.length) { tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center text-slate-400">Tidak ada peserta yang sesuai dengan filter.</td></tr>'; return; }
+      tbody.innerHTML = pageItems.map((r, i) => `
+        <tr onclick="openDetailModal(${startIdx + i})" class="hover:bg-sky-50/70 transition cursor-pointer">
+          <td class="px-3 py-2 whitespace-nowrap"><span class="ios-pill px-2.5 py-0.5 bg-slate-100 text-slate-700 text-[11px] font-medium">${highlightText(r.kategori || '-', gSearch)}</span></td>
+          <td class="px-3 py-2 font-semibold text-[#003366]">${highlightText(r.nama || '-', gSearch)}</td>
+          <td class="px-3 py-2">${highlightText(r.posisi || r.status_kepegawaian || '-', gSearch)}</td>
+          <td class="px-3 py-2">${highlightText(r.wilayah || '-', gSearch)}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(r.tanggal || '-')}</td>
+          <td class="px-3 py-2 text-center">${escapeHtml(r.jk || '-')}</td>
+          <td class="px-3 py-2 text-right font-medium">${escapeHtml(r.iq || '-')}</td>
+          <td class="px-3 py-2 text-right font-bold text-emerald-700">${formatJobFit(r.jobfit)}</td>
+          <td class="px-3 py-2">${renderStatusBadge(r.rekomendasi)}</td>
+          <td class="px-3 py-2">${renderStatusBadge(r.hasil_panel)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function prevPage() { if (currentPage > 1) { currentPage--; renderTable(); } }
+    function nextPage() { const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize)); if (currentPage < totalPages) { currentPage++; renderTable(); } }
+
+    function openDetailModal(idx) {
+      const r = filteredData[idx]; if (!r) return;
+      document.getElementById('modalNama').textContent = r.nama || 'Detail Peserta';
+      document.getElementById('modalSub').textContent = `${r.kategori || '-'} • ${r.tanggal || '-'}`;
+      const fields = [
+        ['Posisi / Status', escapeHtml(r.posisi || r.status_kepegawaian || '-')],
+        ['Wilayah', escapeHtml(r.wilayah || '-')],
+        ['Proyeksi Penempatan', escapeHtml(r.proyeksi || '-')],
+        ['Jenis Kelamin', escapeHtml(r.jk || '-')],
+        ['Skor TOEFL', escapeHtml(r.toefl || '-')],
+        ['Skor IQ', escapeHtml(r.iq || '-')],
+        ['Rekomendasi IQ', renderStatusBadge(r.rekom_iq)],
+        ['% JobFit', `<strong class="text-emerald-700">${formatJobFit(r.jobfit)}</strong>`],
+        ['Rekomendasi JobFit', renderStatusBadge(r.rekom_jobfit)],
+        ['Rekomendasi Akhir', renderStatusBadge(r.rekomendasi)],
+        ['Rekomendasi Akhir 2', renderStatusBadge(r.rekomendasi_2)],
+        ['Hasil Panel', renderStatusBadge(r.hasil_panel)]
+      ];
+      document.getElementById('modalBody').innerHTML = fields.map(([label, val]) => `<div class="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">${label}</p><div class="mt-1 text-slate-800 font-medium">${val}</div></div>`).join('') + `<div class="sm:col-span-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Nilai Tambah / Pengurang</p><p class="font-medium text-slate-800 mt-1 whitespace-pre-wrap">${escapeHtml(r.nilai_tambah || '-')}</p></div>`;
+      document.getElementById('detailModal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() { document.getElementById('detailModal').classList.add('hidden'); }
+    function closeModalOnBackdrop(e) { if (e.target.id === 'detailModal') closeDetailModal(); }
+
+    window.addEventListener('DOMContentLoaded', loadDataLive);
+  </script>
+</body>
+</html>
