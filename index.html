@@ -72,7 +72,7 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button onclick="openCheckerModal()" class="ios-pill bg-sky-500/90 hover:bg-sky-400 active:scale-95 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 shadow-lg flex items-center gap-1.5 transition">
-          <span>📋</span> Cek Kandidat (Excel)
+          <span>📋</span> Cek Kandidat Baru
         </button>
         <button onclick="exportFilteredCsv()" class="ios-pill bg-white/15 hover:bg-white/25 text-white font-semibold text-xs px-3.5 py-2 border border-white/25 transition">
           Export CSV
@@ -359,6 +359,7 @@
                   <th class="px-3 py-2.5">Status</th>
                   <th class="px-3 py-2.5 text-center">Jml Ikut</th>
                   <th class="px-3 py-2.5">Tgl Tes Terakhir</th>
+                  <th class="px-3 py-2.5 text-center">Durasi (Bln)</th>
                   <th class="px-3 py-2.5">Kategori / Posisi Terakhir</th>
                   <th class="px-3 py-2.5 text-right">IQ / % JobFit</th>
                   <th class="px-3 py-2.5">Rekomendasi Terakhir</th>
@@ -366,7 +367,7 @@
               </thead>
               <tbody id="checkerTableBody" class="divide-y divide-slate-200/70">
                 <tr>
-                  <td colspan="8" class="px-4 py-10 text-center text-slate-400">
+                  <td colspan="9" class="px-4 py-10 text-center text-slate-400">
                     Upload file Excel (`.xlsx` / `.xls` / `.csv`) berisi daftar kandidat yang akan diteskan untuk mulai pengecekan.
                   </td>
                 </tr>
@@ -457,6 +458,16 @@
       if (m2) return new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3])).getTime();
       const p = Date.parse(s);
       return isNaN(p) ? 0 : p;
+    }
+
+    function calcMonthsSince(dateStr) {
+      const ts = parseDateValue(dateStr);
+      if (!ts) return null;
+      const d = new Date(ts);
+      const now = new Date();
+      let months = (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth());
+      if (now.getDate() < d.getDate()) months -= 1;
+      return Math.max(0, months);
     }
 
     function formatJobFit(val) {
@@ -643,11 +654,14 @@
           const matches = duplicateMap[key] ? [...duplicateMap[key]] : [];
           matches.sort((a, b) => parseDateValue(b.tanggal) - parseDateValue(a.tanggal));
           const latest = matches[0] || null;
+          const latestTanggal = latest ? (latest.tanggal || '-') : '-';
+          const monthsSince = latest ? calcMonthsSince(latest.tanggal) : null;
           return {
             namaExcel: nama,
             exists: matches.length > 0,
             count: matches.length,
-            latestTanggal: latest ? (latest.tanggal || '-') : '-',
+            latestTanggal,
+            monthsSince,
             latestKategori: latest ? (latest.kategori || '-') : '-',
             latestPosisi: latest ? (latest.posisi || latest.status_kepegawaian || '-') : '-',
             latestIq: latest ? (latest.iq || '-') : '-',
@@ -676,7 +690,7 @@
       });
 
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Tidak ada data kandidat yang sesuai dengan filter.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="px-4 py-8 text-center text-slate-400">Tidak ada data kandidat yang sesuai dengan filter.</td></tr>';
         return;
       }
 
@@ -692,6 +706,7 @@
             <td class="px-3 py-2 whitespace-nowrap">${statusBadge}</td>
             <td class="px-3 py-2 text-center font-bold ${r.exists ? 'text-amber-700' : 'text-slate-400'}">${r.count}x</td>
             <td class="px-3 py-2 whitespace-nowrap font-medium text-slate-800">${escapeHtml(r.latestTanggal)}</td>
+            <td class="px-3 py-2 text-center whitespace-nowrap font-semibold ${r.exists && r.monthsSince !== null ? (r.monthsSince < 6 ? 'text-rose-600' : 'text-slate-700') : 'text-slate-400'}">${r.exists && r.monthsSince !== null ? `${r.monthsSince} bln` : '-'}</td>
             <td class="px-3 py-2 text-slate-600">${r.exists ? `${escapeHtml(r.latestKategori)} • ${escapeHtml(r.latestPosisi)}` : '-'}</td>
             <td class="px-3 py-2 text-right whitespace-nowrap text-slate-700">${r.exists ? `IQ ${escapeHtml(r.latestIq)} / ${escapeHtml(r.latestJobfit)}` : '-'}</td>
             <td class="px-3 py-2">${r.exists ? renderStatusBadge(r.latestRekom) : '-'}</td>
@@ -715,6 +730,7 @@
         'Status': r.exists ? 'Sudah Pernah' : 'Belum Pernah (Baru)',
         'Jumlah Ikut': r.count,
         'Tgl Tes Terakhir': r.latestTanggal,
+        'Durasi Sejak Tes Terakhir (Bulan)': r.exists && r.monthsSince !== null ? r.monthsSince : '-',
         'Kategori Terakhir': r.latestKategori,
         'Posisi Terakhir': r.latestPosisi,
         'IQ Terakhir': r.latestIq,
