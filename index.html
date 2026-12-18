@@ -122,14 +122,24 @@
         </div>
       </div>
 
-      <div class="pt-2 border-t border-slate-200/70 flex flex-col md:flex-row md:items-center gap-3">
-        <div class="flex items-center gap-2 shrink-0">
-          <label for="filterBatchTanggal" class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Batch Tanggal</label>
-          <select id="filterBatchTanggal" onchange="onFilterChange()" class="text-sm bg-white/90 border border-slate-200 rounded-2xl px-3 py-1.5 min-w-[205px]">
-            <option value="">Semua Batch Tanggal</option>
-          </select>
+      <div class="pt-2 border-t border-slate-200/70 flex flex-col lg:flex-row lg:items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
+          <div class="flex items-center gap-2">
+            <label for="filterBatchTanggal" class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Batch Tanggal</label>
+            <select id="filterBatchTanggal" onchange="onFilterChange()" class="text-sm bg-white/90 border border-slate-200 rounded-2xl px-3 py-1.5 min-w-[190px]">
+              <option value="">Semua Batch Tanggal</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="filterDuplikat" class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Frekuensi</label>
+            <select id="filterDuplikat" onchange="onFilterChange()" class="text-sm bg-white/90 border border-slate-200 rounded-2xl px-3 py-1.5 min-w-[165px]">
+              <option value="">Semua Peserta</option>
+              <option value="repeat">Ikut &gt; 1x (Ikut Kembali)</option>
+              <option value="unique">Hanya 1x (Pertama Kali)</option>
+            </select>
+          </div>
         </div>
-        <div id="batchInlineSummary" class="flex flex-wrap items-center gap-2 text-xs text-slate-600 md:ml-auto"></div>
+        <div id="batchInlineSummary" class="flex flex-wrap items-center gap-2 text-xs text-slate-600 lg:ml-auto"></div>
       </div>
     </section>
 
@@ -264,16 +274,16 @@
   </main>
 
   <div id="detailModal" class="fixed inset-0 z-50 hidden bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event)">
-    <div class="ios-glass rounded-3xl max-w-2xl w-full overflow-hidden bg-white/95">
-      <div class="ios-header text-white px-6 py-4 flex items-center justify-between">
+    <div class="ios-glass rounded-3xl max-w-2xl w-full overflow-hidden bg-white/95 max-h-[90vh] flex flex-col">
+      <div class="ios-header text-white px-6 py-4 flex items-center justify-between shrink-0">
         <div>
           <h3 id="modalNama" class="text-base font-bold">Detail Peserta</h3>
           <p id="modalSub" class="text-xs text-blue-100">-</p>
         </div>
         <button onclick="closeDetailModal()" class="text-white/80 hover:text-white text-lg font-bold px-2">✕</button>
       </div>
-      <div id="modalBody" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
-      <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex justify-end">
+      <div id="modalBody" class="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs overflow-y-auto"></div>
+      <div class="px-6 py-3.5 bg-slate-50/80 border-t border-slate-200/80 flex justify-end shrink-0">
         <button onclick="closeDetailModal()" class="ios-pill px-5 py-1.5 bg-[#003366] text-white text-xs font-semibold hover:bg-[#1e3a5f]">Tutup</button>
       </div>
     </div>
@@ -283,6 +293,7 @@
     const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxUvWfm0AIzqWSl8y4lVuISrN8XitZo9LWoX3geid-xDOOi52Gm5tldErPsJJSeMgQ3Jg/exec';
 
     let allData = [], filteredData = [];
+    let duplicateMap = {}; // key: normalized name -> array of row objects
     let sortState = { col: null, dir: 'asc' };
     let currentPage = 1, pageSize = 50, analyticsMinimized = false;
     let chartTanggalInstance = null, chartRekomendasiInstance = null, chartJKInstance = null;
@@ -299,6 +310,31 @@
       },
       afterDatasetsDraw(chart) { chart.ctx.restore(); }
     });
+
+    function normalizeName(str) {
+      return String(str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function computeDuplicateMap() {
+      duplicateMap = {};
+      allData.forEach((row) => {
+        const key = normalizeName(row.nama);
+        if (!key || key === '-') return;
+        if (!duplicateMap[key]) duplicateMap[key] = [];
+        duplicateMap[key].push(row);
+      });
+      allData.forEach((row) => {
+        const key = normalizeName(row.nama);
+        row._dupCount = (key && duplicateMap[key]) ? duplicateMap[key].length : 1;
+        row._isDuplicate = row._dupCount > 1;
+      });
+    }
+
+    function toggleRepeatFilterQuick() {
+      const el = document.getElementById('filterDuplikat');
+      el.value = el.value === 'repeat' ? '' : 'repeat';
+      onFilterChange();
+    }
 
     function makeGlossGradient(ctx, topColor, bottomColor) {
       const g = ctx.createLinearGradient(0, 0, 0, 260);
@@ -397,6 +433,7 @@
         }
 
         allData = rows;
+        computeDuplicateMap();
         statusEl.textContent = `Data live terhubung • Diperbarui: ${json.updatedAt || new Date().toLocaleString('id-ID')} (${allData.length} baris)`;
         populateGlobalDropdowns();
         currentPage = 1;
@@ -405,6 +442,7 @@
         console.error(err);
         allData = [];
         filteredData = [];
+        duplicateMap = {};
         statusEl.textContent = `Gagal memuat data live: ${err.message}`;
         tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-8 text-center text-rose-600 font-medium">Gagal memuat data dari server Apps Script (${escapeHtml(err.message)}).</td></tr>`;
       } finally {
@@ -443,6 +481,7 @@
     function applyFilters() {
       const fKat = document.getElementById('filterKategori').value.toLowerCase();
       const fTgl = document.getElementById('filterBatchTanggal').value.toLowerCase();
+      const fDup = document.getElementById('filterDuplikat').value;
       const fWil = document.getElementById('filterWilayah').value.toLowerCase();
       const fRek = document.getElementById('filterRekomendasi').value.toLowerCase();
       const fRange = document.getElementById('filterScoreRange').value;
@@ -460,6 +499,8 @@
       filteredData = allData.filter((row) => {
         if (fKat && String(row.kategori || '').toLowerCase() !== fKat) return false;
         if (fTgl && String(row.tanggal || '').toLowerCase() !== fTgl) return false;
+        if (fDup === 'repeat' && !row._isDuplicate) return false;
+        if (fDup === 'unique' && row._isDuplicate) return false;
         if (fWil && String(row.wilayah || '').toLowerCase() !== fWil) return false;
         if (fRek && String(row.rekomendasi || '').toLowerCase() !== fRek) return false;
         const jf = Number(row.jobfit) || 0, iq = Number(row.iq) || 0;
@@ -486,18 +527,29 @@
     function renderBatchInlineSummary() {
       const container = document.getElementById('batchInlineSummary');
       const selectedTanggal = document.getElementById('filterBatchTanggal').value;
+      const isRepeatActive = document.getElementById('filterDuplikat').value === 'repeat';
       const subset = selectedTanggal ? allData.filter((d) => String(d.tanggal || '') === selectedTanggal) : allData;
       let dis = 0, dip = 0, tdk = 0;
       subset.forEach((d) => {
         const r = String(d.rekomendasi || '').toLowerCase();
         if (r.includes('tidak')) tdk++; else if (r.includes('dipertimbangkan')) dip++; else if (r.includes('disarankan')) dis++;
       });
+
+      const dupNamesCount = Object.values(duplicateMap).filter((arr) => arr.length > 1).length;
+      const dupRowsCount = allData.filter((d) => d._isDuplicate).length;
+      const dupChipCls = isRepeatActive
+        ? 'bg-purple-600 text-white border-purple-700 shadow-sm'
+        : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100';
+
       const label = selectedTanggal ? `Batch <strong>${escapeHtml(selectedTanggal)}</strong>` : 'Semua Batch';
       container.innerHTML = `
         <span class="ios-pill px-3 py-1 bg-slate-100 border border-slate-200">${label}: <strong class="text-[#003366]">${subset.length}</strong></span>
         <span class="ios-pill px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800">Disarankan: <strong>${dis}</strong></span>
         <span class="ios-pill px-3 py-1 bg-amber-50 border border-amber-200 text-amber-800">Dipertimbangkan: <strong>${dip}</strong></span>
         <span class="ios-pill px-3 py-1 bg-rose-50 border border-rose-200 text-rose-800">Tidak Disarankan: <strong>${tdk}</strong></span>
+        <button type="button" onclick="toggleRepeatFilterQuick()" title="Klik untuk memfilter kandidat yang ikut lebih dari 1x" class="ios-pill px-3 py-1 border font-medium transition cursor-pointer ${dupChipCls}">
+          Ikut &gt;1x: <strong>${dupNamesCount}</strong> nama (${dupRowsCount} baris)
+        </button>
       `;
     }
 
@@ -581,9 +633,9 @@
     }
 
     function exportFilteredCsv() {
-      const cols = ['kategori', 'nama', 'posisi', 'wilayah', 'tanggal', 'jk', 'iq', 'jobfit', 'rekomendasi', 'hasil_panel', 'proyeksi'];
+      const cols = ['kategori', 'nama', 'posisi', 'wilayah', 'tanggal', 'jk', 'iq', 'jobfit', 'rekomendasi', 'hasil_panel', 'proyeksi', 'jumlah_ikut'];
       const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = [cols.join(','), ...filteredData.map((r) => cols.map((c) => escCsv(r[c] ?? '')).join(','))];
+      const lines = [cols.join(','), ...filteredData.map((r) => cols.map((c) => escCsv(c === 'jumlah_ikut' ? (r._dupCount || 1) : (r[c] ?? ''))).join(','))];
       const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -622,7 +674,7 @@
     }
 
     function resetAllFilters() {
-      ['filterKategori', 'filterBatchTanggal', 'filterWilayah', 'filterRekomendasi', 'filterScoreRange', 'globalSearch'].forEach((id) => { document.getElementById(id).value = ''; });
+      ['filterKategori', 'filterBatchTanggal', 'filterDuplikat', 'filterWilayah', 'filterRekomendasi', 'filterScoreRange', 'globalSearch'].forEach((id) => { document.getElementById(id).value = ''; });
       document.querySelectorAll('.col-filter').forEach((el) => (el.value = ''));
       currentPage = 1; applyFilters();
     }
@@ -637,10 +689,14 @@
       document.getElementById('btnPrev').disabled = currentPage <= 1;
       document.getElementById('btnNext').disabled = currentPage >= totalPages;
       if (!pageItems.length) { tbody.innerHTML = '<tr><td colspan="10" class="px-4 py-8 text-center text-slate-400">Tidak ada peserta yang sesuai dengan filter.</td></tr>'; return; }
-      tbody.innerHTML = pageItems.map((r, i) => `
-        <tr onclick="openDetailModal(${startIdx + i})" class="hover:bg-sky-50/70 transition cursor-pointer">
+      tbody.innerHTML = pageItems.map((r, i) => {
+        const dupBadge = r._isDuplicate
+          ? `<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 align-middle" title="Terdaftar ${r._dupCount}x di database">×${r._dupCount}</span>`
+          : '';
+        return `
+        <tr onclick="openDetailModal(${startIdx + i})" class="hover:bg-sky-50/70 transition cursor-pointer ${r._isDuplicate ? 'bg-purple-50/25' : ''}">
           <td class="px-3 py-2 whitespace-nowrap"><span class="ios-pill px-2.5 py-0.5 bg-slate-100 text-slate-700 text-[11px] font-medium">${highlightText(r.kategori || '-', gSearch)}</span></td>
-          <td class="px-3 py-2 font-semibold text-[#003366]">${highlightText(r.nama || '-', gSearch)}</td>
+          <td class="px-3 py-2 font-semibold text-[#003366]">${highlightText(r.nama || '-', gSearch)}${dupBadge}</td>
           <td class="px-3 py-2">${highlightText(r.posisi || r.status_kepegawaian || '-', gSearch)}</td>
           <td class="px-3 py-2">${highlightText(r.wilayah || '-', gSearch)}</td>
           <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(r.tanggal || '-')}</td>
@@ -650,7 +706,8 @@
           <td class="px-3 py-2">${renderStatusBadge(r.rekomendasi)}</td>
           <td class="px-3 py-2">${renderStatusBadge(r.hasil_panel)}</td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
     }
 
     function prevPage() { if (currentPage > 1) { currentPage--; renderTable(); } }
@@ -659,7 +716,7 @@
     function openDetailModal(idx) {
       const r = filteredData[idx]; if (!r) return;
       document.getElementById('modalNama').textContent = r.nama || 'Detail Peserta';
-      document.getElementById('modalSub').textContent = `${r.kategori || '-'} • ${r.tanggal || '-'}`;
+      document.getElementById('modalSub').textContent = `${r.kategori || '-'} • ${r.tanggal || '-'}${r._isDuplicate ? ` • Terdaftar ${r._dupCount}x` : ''}`;
       const fields = [
         ['Posisi / Status', escapeHtml(r.posisi || r.status_kepegawaian || '-')],
         ['Wilayah', escapeHtml(r.wilayah || '-')],
@@ -674,7 +731,37 @@
         ['Rekomendasi Akhir 2', renderStatusBadge(r.rekomendasi_2)],
         ['Hasil Panel', renderStatusBadge(r.hasil_panel)]
       ];
-      document.getElementById('modalBody').innerHTML = fields.map(([label, val]) => `<div class="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">${label}</p><div class="mt-1 text-slate-800 font-medium">${val}</div></div>`).join('') + `<div class="sm:col-span-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Nilai Tambah / Pengurang</p><p class="font-medium text-slate-800 mt-1 whitespace-pre-wrap">${escapeHtml(r.nilai_tambah || '-')}</p></div>`;
+
+      let historyHtml = '';
+      if (r._isDuplicate) {
+        const key = normalizeName(r.nama);
+        const allAttempts = [...(duplicateMap[key] || [])].sort((a, b) => parseDateValue(b.tanggal) - parseDateValue(a.tanggal));
+        historyHtml = `
+          <div class="sm:col-span-2 p-3.5 rounded-2xl bg-purple-50/90 border border-purple-200/80 space-y-2">
+            <p class="text-[10px] uppercase font-bold text-purple-700 tracking-wider">Riwayat Keikutsertaan (${allAttempts.length}x Terdaftar)</p>
+            <div class="space-y-1.5">
+              ${allAttempts.map((h) => `
+                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white/90 border border-purple-100 text-[11px]">
+                  <div class="font-medium text-slate-800">
+                    <span class="font-bold text-[#003366]">${escapeHtml(h.tanggal || '-')}</span>
+                    • ${escapeHtml(h.kategori || '-')}
+                    • ${escapeHtml(h.posisi || h.status_kepegawaian || '-')}
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-slate-500">IQ ${escapeHtml(h.iq || '-')} / JF ${formatJobFit(h.jobfit)}</span>
+                    ${renderStatusBadge(h.rekomendasi)}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById('modalBody').innerHTML =
+        fields.map(([label, val]) => `<div class="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">${label}</p><div class="mt-1 text-slate-800 font-medium">${val}</div></div>`).join('') +
+        `<div class="sm:col-span-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"><p class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Nilai Tambah / Pengurang</p><p class="font-medium text-slate-800 mt-1 whitespace-pre-wrap">${escapeHtml(r.nilai_tambah || '-')}</p></div>` +
+        historyHtml;
       document.getElementById('detailModal').classList.remove('hidden');
     }
 
